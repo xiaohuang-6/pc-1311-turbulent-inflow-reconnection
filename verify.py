@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Independent pure-stdlib verifier for PC-1311 partial computational result.
 
-Recomputes every summary statistic, flux-balance diagnostic, laminar Sweet-Parker
-benchmark, matched-M_A / matched-eps comparison, and scaling-law regression
+Recomputes every summary statistic, flux-balance diagnostic, laminar
+averaging-window sensitivity, matched-M_A / matched-eps comparison, and
+scaling-law regression (including leave-one-out cross-eta sensitivity)
 directly from the 16 gzip-compressed shard files in data/, checks data integrity
 against data/manifest.json and summary.json, and executes 7 fail-closed
 in-memory tamper tests perturbing real physical observables.
@@ -158,9 +159,21 @@ def recompute_case_metrics(c: dict) -> dict:
     }
 
 
+def rate_between_frac(c: dict, f1: float, f2: float) -> float:
+    s = c["series"]
+    t = s["t"]
+    F = s["F"]
+    F0 = F[0]
+    i1 = next(i for i, fv in enumerate(F) if (F0 - fv) / F0 >= f1)
+    i2 = next(i for i, fv in enumerate(F) if (F0 - fv) / F0 >= f2)
+    return -0.5 * (F[i2] - F[i1]) / (t[i2] - t[i1])
+
+
 def eval_scaling_models(recs, R_lam_map):
     models = (
         ("eps/eta", lambda r: r["eps"] / r["eta"]),
+        ("eps/(kf*eta)", lambda r: r["eps"] / (r["kf"] * r["eta"])),
+        ("eps/(kf^2*eta)", lambda r: r["eps"] / (r["kf"] ** 2 * r["eta"])),
         ("MA^2/eta", lambda r: r["MA_up_mean"] ** 2 / r["eta"]),
         ("MA^2/(kf^0.5*eta)", lambda r: r["MA_up_mean"] ** 2 / (r["kf"] ** 0.5 * r["eta"])),
         ("MA^2/(kf*eta)", lambda r: r["MA_up_mean"] ** 2 / (r["kf"] * r["eta"])),
@@ -183,12 +196,35 @@ def eval_scaling_models(recs, R_lam_map):
         te = [(x, rv) for x, rv, r in zip(xs, rs, recs) if abs(r["eta"] - 1e-4) < 1e-9]
         te_bar = sum(rv for _, rv in te) / len(te)
         te_r2 = 1.0 - sum((rv - math.sqrt(max(1.0 + c3 * x, 0.0))) ** 2 for x, rv in te) / sum((rv - te_bar) ** 2 for _, rv in te)
+
+        # Leave-one-out sensitivity: drop the single high-leverage group (eta=1e-4, kf=3, eps=1e-2, n=2)
+        keep_idx = [
+            i for i, r in enumerate(recs)
+            if not (abs(r["eta"] - 1e-4) < 1e-9 and r["kf"] == 3 and abs(r["eps"] - 1e-2) < 1e-12)
+        ]
+        xs_d = [xs[i] for i in keep_idx]
+        rs_d = [rs[i] for i in keep_idx]
+        ys_d = [ys[i] for i in keep_idx]
+        c_d = sum(x * y for x, y in zip(xs_d, ys_d)) / sum(x * x for x in xs_d)
+        preds_d = [math.sqrt(max(1.0 + c_d * x, 0.0)) for x in xs_d]
+        rbar_d = sum(rs_d) / len(rs_d)
+        r2_d = 1.0 - sum((a - b) ** 2 for a, b in zip(rs_d, preds_d)) / sum((a - rbar_d) ** 2 for a in rs_d)
+
+        te_d = [
+            (x, rv) for x, rv, r in zip(xs, rs, recs)
+            if abs(r["eta"] - 1e-4) < 1e-9 and not (r["kf"] == 3 and abs(r["eps"] - 1e-2) < 1e-12)
+        ]
+        te_d_bar = sum(rv for _, rv in te_d) / len(te_d)
+        te_d_r2 = 1.0 - sum((rv - math.sqrt(max(1.0 + c3 * x, 0.0))) ** 2 for x, rv in te_d) / sum((rv - te_d_bar) ** 2 for _, rv in te_d)
+
         out[name] = {
             "c": c,
             "r2_R_over_Rlam": r2,
             "rmse_R_over_Rlam": rmse,
             "cross_eta_c_fit_3e4": c3,
             "cross_eta_r2_pred_1e4": te_r2,
+            "r2_drop_kf3_1e2": r2_d,
+            "cross_eta_r2_drop_kf3_1e2": te_d_r2,
         }
     return out
 
@@ -330,15 +366,33 @@ def verify_all(dmanifest, solve_meta, solve_gz, solve_raw, shards, summary):
     if len(groups) != 40:
         raise ValueError(f"Expected 40 parameter groups, got {len(groups)}")
 
-    # Laminar controls and Sweet-Parker scaling
-    lam_3 = groups[(1024, 3e-4, 3, 0.0)][0][1]
-    lam_1 = groups[(2048, 1e-4, 3, 0.0)][0][1]
+    # Laminar controls and averaging-window sensitivity (R_win matches sqrt(3) only in [t05, t_end])
+    lam_3_c, lam_3 = groups[(1024, 3e-4, 3, 0.0)][0]
+    lam_1_c, lam_1 = groups[(2048, 1e-4, 3, 0.0)][0]
     if abs(lam_3["trap_err"]) > 5e-4 or abs(lam_1["trap_err"]) > 5e-4:
         raise ValueError(f"Laminar resistive flux balance failed: {lam_3['trap_err']:.3e}, {lam_1['trap_err']:.3e}")
     sp_ratio = lam_3["R_win"] / lam_1["R_win"]
     sp_theory = math.sqrt(3.0)
     if abs(sp_ratio - sp_theory) / sp_theory > 0.02:
-        raise ValueError(f"Laminar Sweet-Parker ratio mismatch: {sp_ratio:.5f} vs sqrt(3)={sp_theory:.5f}")
+        raise ValueError(f"Laminar R_win ratio mismatch: {sp_ratio:.5f} vs sqrt(3)={sp_theory:.5f}")
+
+    lam_windows = {}
+    for wname in ("R_win", "R_ols", "R_ej", "R_late", "R_peak"):
+        r3, r1 = lam_3[wname], lam_1[wname]
+        lam_windows[wname] = {
+            "R_eta_3e-4": r3,
+            "R_eta_1e-4": r1,
+            "ratio": r3 / r1,
+            "alpha": math.log(r3 / r1) / math.log(3.0),
+        }
+    r3_585 = rate_between_frac(lam_3_c, 0.05, 0.085)
+    r1_585 = rate_between_frac(lam_1_c, 0.05, 0.085)
+    lam_windows["R_5to8p5"] = {
+        "R_eta_3e-4": r3_585,
+        "R_eta_1e-4": r1_585,
+        "ratio": r3_585 / r1_585,
+        "alpha": math.log(r3_585 / r1_585) / math.log(3.0),
+    }
 
     R_lam_map = {3e-4: lam_3["R_win"], 1e-4: lam_1["R_win"]}
 
@@ -382,25 +436,59 @@ def verify_all(dmanifest, solve_meta, solve_gz, solve_raw, shards, summary):
         group_rows.append(row)
         group_map[key] = row
 
-    # Matched-eps=1e-2 effective resistivity exponent alpha(kf)
+    # Matched-eps=1e-2 effective resistivity exponent alpha(kf) (with Welch-Satterthwaite df)
     alpha_map = {}
     for kf in KF_LIST_EXPECTED:
         g3 = group_map[(1024, 3e-4, kf, 1e-2)]
         g1 = group_map[(2048, 1e-4, kf, 1e-2)]
         rat = g3["R_win_mean"] / g1["R_win_mean"]
         alpha = math.log(rat) / math.log(3.0)
-        se_alpha = math.hypot(g3["R_win_sem"] / g3["R_win_mean"], g1["R_win_sem"] / g1["R_win_mean"]) / math.log(3.0)
-        alpha_map[str(kf)] = {"R3_over_R1": rat, "alpha": alpha, "alpha_se": se_alpha}
+        v3 = (g3["R_win_sem"] / g3["R_win_mean"]) ** 2
+        v1 = (g1["R_win_sem"] / g1["R_win_mean"]) ** 2
+        se_alpha = math.sqrt(v3 + v1) / math.log(3.0)
+        df_ws = (v3 + v1) ** 2 / (v3 ** 2 / (g3["n"] - 1) + v1 ** 2 / (g1["n"] - 1))
+        alpha_map[str(kf)] = {
+            "R3_over_R1": rat,
+            "alpha": alpha,
+            "alpha_se": se_alpha,
+            "df_ws": df_ws,
+        }
+
+    # Window sensitivity for kf=24, eps=1e-2
+    kf24_windows = {}
+    for wname in ("R_win", "R_ols", "R_ej", "R_late", "R_peak"):
+        vv3 = [m[wname] for _, m in groups[(1024, 3e-4, 24, 1e-2)]]
+        vv1 = [m[wname] for _, m in groups[(2048, 1e-4, 24, 1e-2)]]
+        m3, m1 = sum(vv3) / len(vv3), sum(vv1) / len(vv1)
+        se3 = statistics.stdev(vv3) / math.sqrt(len(vv3))
+        se1 = statistics.stdev(vv1) / math.sqrt(len(vv1))
+        kf24_windows[wname] = {
+            "alpha": math.log(m3 / m1) / math.log(3.0),
+            "alpha_se": math.hypot(se3 / m3, se1 / m1) / math.log(3.0),
+        }
+    vv3 = [rate_between_frac(c, 0.05, 0.085) for c, _ in groups[(1024, 3e-4, 24, 1e-2)]]
+    vv1 = [rate_between_frac(c, 0.05, 0.085) for c, _ in groups[(2048, 1e-4, 24, 1e-2)]]
+    m3, m1 = sum(vv3) / len(vv3), sum(vv1) / len(vv1)
+    se3 = statistics.stdev(vv3) / math.sqrt(len(vv3))
+    se1 = statistics.stdev(vv1) / math.sqrt(len(vv1))
+    kf24_windows["R_5to8p5"] = {
+        "alpha": math.log(m3 / m1) / math.log(3.0),
+        "alpha_se": math.hypot(se3 / m3, se1 / m1) / math.log(3.0),
+    }
 
     # Welch t-tests at eta=3e-4
-    def welch_t(key_a, key_b):
-        va = [m["R_win"] for _, m in groups[key_a]]
-        vb = [m["R_win"] for _, m in groups[key_b]]
+    def welch_t(key_a, key_b, metric="R_win"):
+        va = [m[metric] for _, m in groups[key_a]]
+        vb = [m[metric] for _, m in groups[key_b]]
         ma, mb = sum(va) / len(va), sum(vb) / len(vb)
         sa2, sb2 = statistics.variance(va), statistics.variance(vb)
         return (ma - mb) / math.sqrt(sa2 / len(va) + sb2 / len(vb))
 
     t_matched_MA = welch_t((1024, 3e-4, 3, 1e-2), (1024, 3e-4, 24, 1e-1))
+    t_matched_MA_ols = welch_t((1024, 3e-4, 3, 1e-2), (1024, 3e-4, 24, 1e-1), "R_ols")
+    t_matched_MA_ej = welch_t((1024, 3e-4, 3, 1e-2), (1024, 3e-4, 24, 1e-1), "R_ej")
+    t_matched_MA_late = welch_t((1024, 3e-4, 3, 1e-2), (1024, 3e-4, 24, 1e-1), "R_late")
+    t_matched_MA_peak = welch_t((1024, 3e-4, 3, 1e-2), (1024, 3e-4, 24, 1e-1), "R_peak")
     t_matched_eps = welch_t((1024, 3e-4, 3, 1e-2), (1024, 3e-4, 24, 1e-2))
 
     # Scaling-law comparison on 37 group means (excl. 2 laminar & kf=3,eps=0.1)
@@ -429,22 +517,39 @@ def verify_all(dmanifest, solve_meta, solve_gz, solve_raw, shards, summary):
     assert_close("laminar_1e4.R_win", lam_1["R_win"], summary["laminar_controls"]["eta_1e-4"]["R_win"], 1e-6)
     assert_close("sweet_parker_ratio", sp_ratio, summary["laminar_controls"]["ratio_3e-4_over_1e-4"], 1e-5)
     assert_close("welch_t_matched_MA", t_matched_MA, summary["matched_comparisons"]["welch_t_matched_MA_kf3_vs_kf24"], 1e-4)
+    assert_close("welch_t_matched_MA_ols", t_matched_MA_ols, summary["matched_comparisons"]["welch_t_matched_MA_kf3_vs_kf24_Rols"], 1e-4)
+    assert_close("welch_t_matched_MA_ej", t_matched_MA_ej, summary["matched_comparisons"]["welch_t_matched_MA_kf3_vs_kf24_Rej"], 1e-4)
+    assert_close("welch_t_matched_MA_late", t_matched_MA_late, summary["matched_comparisons"]["welch_t_matched_MA_kf3_vs_kf24_Rlate"], 1e-4)
+    assert_close("welch_t_matched_MA_peak", t_matched_MA_peak, summary["matched_comparisons"]["welch_t_matched_MA_kf3_vs_kf24_Rpeak"], 1e-4)
     assert_close("welch_t_matched_eps", t_matched_eps, summary["matched_comparisons"]["welch_t_matched_eps_1e-2_kf3_vs_kf24"], 1e-4)
     assert_close("strong_forcing_trap_med", statistics.median(strong_kf3_traps), summary["diagnostics"]["kf3_eps0p1_trap_err_median"], 1e-4)
     assert_close("strong_forcing_trap_max", max(abs(x) for x in strong_kf3_traps), summary["diagnostics"]["kf3_eps0p1_trap_err_abs_max"], 1e-4)
     assert_close("strong_forcing_sat_t_Rwin", t_sat_win, summary["diagnostics"]["welch_t_kf3_eps0p03_vs_0p10_Rwin"], 1e-4)
     assert_close("strong_forcing_sat_t_Rej", t_sat_ej, summary["diagnostics"]["welch_t_kf3_eps0p03_vs_0p10_Rej"], 1e-4)
 
+    for wname, dw in lam_windows.items():
+        st = summary["laminar_controls"]["window_sensitivity"][wname]
+        assert_close(f"lam_win[{wname}].ratio", dw["ratio"], st["ratio"], 1e-4)
+        assert_close(f"lam_win[{wname}].alpha", dw["alpha"], st["alpha"], 1e-4)
+
+    for wname, dw in kf24_windows.items():
+        st = summary["kf24_eps_1e-2_window_sensitivity"][wname]
+        assert_close(f"kf24_win[{wname}].alpha", dw["alpha"], st["alpha"], 1e-4)
+        assert_close(f"kf24_win[{wname}].alpha_se", dw["alpha_se"], st["alpha_se"], 1e-4)
+
     for kf_s, d_alpha in alpha_map.items():
         st = summary["matched_eps_1e-2_alpha"][kf_s]
         assert_close(f"alpha[{kf_s}].alpha", d_alpha["alpha"], st["alpha"], 1e-4)
         assert_close(f"alpha[{kf_s}].alpha_se", d_alpha["alpha_se"], st["alpha_se"], 1e-4)
         assert_close(f"alpha[{kf_s}].R3_over_R1", d_alpha["R3_over_R1"], st["R3_over_R1"], 1e-4)
+        assert_close(f"alpha[{kf_s}].df_ws", d_alpha["df_ws"], st["df_ws"], 1e-3)
 
     for name, d_sc in scaling_37.items():
         st = summary["scaling_models_37_groups"][name]
         assert_close(f"scaling[{name}].r2", d_sc["r2_R_over_Rlam"], st["r2_R_over_Rlam"], 1e-4)
         assert_close(f"scaling[{name}].cross_eta_r2", d_sc["cross_eta_r2_pred_1e4"], st["cross_eta_r2_pred_1e4"], 1e-4)
+        assert_close(f"scaling[{name}].r2_drop_kf3_1e2", d_sc["r2_drop_kf3_1e2"], st["r2_drop_kf3_1e2"], 1e-4)
+        assert_close(f"scaling[{name}].cross_eta_r2_drop_kf3_1e2", d_sc["cross_eta_r2_drop_kf3_1e2"], st["cross_eta_r2_drop_kf3_1e2"], 1e-4)
         assert_close(f"scaling[{name}].c", d_sc["c"], st["c"], max(1e-7, 1e-4 * abs(d_sc["c"])))
 
     if len(summary["groups"]) != len(group_rows):
@@ -466,9 +571,15 @@ def verify_all(dmanifest, solve_meta, solve_gz, solve_raw, shards, summary):
         "max_trap_well_behaved": max_trap_well_behaved,
         "lam_3": lam_3,
         "lam_1": lam_1,
+        "lam_windows": lam_windows,
+        "kf24_windows": kf24_windows,
         "sp_ratio": sp_ratio,
         "alpha_map": alpha_map,
         "t_matched_MA": t_matched_MA,
+        "t_matched_MA_ols": t_matched_MA_ols,
+        "t_matched_MA_ej": t_matched_MA_ej,
+        "t_matched_MA_late": t_matched_MA_late,
+        "t_matched_MA_peak": t_matched_MA_peak,
         "t_matched_eps": t_matched_eps,
         "scaling_37": scaling_37,
         "strong_kf3_trap_med": statistics.median(strong_kf3_traps),
@@ -585,17 +696,22 @@ def main():
     print(f"max_F_identity_err={res['max_F_id_err']:.3e} max_frac_err={res['max_frac_err']:.3e} max_Rwin_relerr={res['max_Rwin_rel_err']:.3e} max_Rpeak_relerr={res['max_Rpeak_rel_err']:.3e} max_etaJ_summary_diff={res['max_ej_summary_err']:.3e}")
     print(f"laminar_eta_3e-4: R_win={res['lam_3']['R_win']:.6f} R_peak={res['lam_3']['R_peak']:.6f} trap_err={res['lam_3']['trap_err']:+.3e}")
     print(f"laminar_eta_1e-4: R_win={res['lam_1']['R_win']:.6f} R_peak={res['lam_1']['R_peak']:.6f} trap_err={res['lam_1']['trap_err']:+.3e}")
-    print(f"laminar_sweet_parker_ratio={res['sp_ratio']:.5f} (sqrt(3)={math.sqrt(3.0):.5f})")
+    print(f"laminar_Rwin_ratio={res['sp_ratio']:.5f} (sqrt(3)={math.sqrt(3.0):.5f}; window-dependent transient)")
+    for wname in ("R_win", "R_ols", "R_ej", "R_late", "R_peak", "R_5to8p5"):
+        lw = res["lam_windows"][wname]
+        kw = res["kf24_windows"][wname]
+        print(f"window_alpha[{wname:>8s}]: laminar={lw['alpha']:.3f} (ratio={lw['ratio']:.4f}) kf24_eps1e-2={kw['alpha']:.3f}+/-{kw['alpha_se']:.3f}")
     print(f"max_abs_trap_err_outside_kf3_eps0p1={res['max_trap_well_behaved']:.4f}")
     print(f"kf3_eps0p1_diagnostics: trap_err_med={res['strong_kf3_trap_med']:+.4f} trap_err_abs_max={res['strong_kf3_trap_max']:.4f} nPos_dF_med={res['strong_kf3_npos_med']:.1f}")
     print(f"welch_t_kf3_eps0p03_vs_0p10: R_win={res['t_sat_win']:+.2f} R_ej={res['t_sat_ej']:+.2f}")
-    print(f"welch_t_matched_MA_kf3_vs_kf24={res['t_matched_MA']:.2f} welch_t_matched_eps_1e-2_kf3_vs_kf24={res['t_matched_eps']:.2f}")
+    print(f"welch_t_matched_MA_kf3_vs_kf24: R_win={res['t_matched_MA']:.2f} R_ols={res['t_matched_MA_ols']:.2f} R_ej={res['t_matched_MA_ej']:.2f} R_late={res['t_matched_MA_late']:.2f} R_peak={res['t_matched_MA_peak']:.2f}")
+    print(f"welch_t_matched_eps_1e-2_kf3_vs_kf24={res['t_matched_eps']:.2f}")
     for kf_s in ("3", "6", "12", "24"):
         a = res["alpha_map"][kf_s]
-        print(f"alpha_eps_1e-2[kf={kf_s:>2s}]: R3/R1={a['R3_over_R1']:.4f} alpha={a['alpha']:.3f}+/-{a['alpha_se']:.3f}")
-    for name in ("eps/eta", "MA^2/eta", "MA^2/(kf^0.5*eta)", "MA^2/(kf*eta)", "MA^2/(kf^1.5*eta)", "MA^2/(kf^2*eta)"):
+        print(f"alpha_eps_1e-2[kf={kf_s:>2s}]: R3/R1={a['R3_over_R1']:.4f} alpha={a['alpha']:.3f}+/-{a['alpha_se']:.3f} df_ws={a['df_ws']:.2f}")
+    for name in ("eps/eta", "eps/(kf*eta)", "eps/(kf^2*eta)", "MA^2/eta", "MA^2/(kf^0.5*eta)", "MA^2/(kf*eta)", "MA^2/(kf^1.5*eta)", "MA^2/(kf^2*eta)"):
         s = res["scaling_37"][name]
-        print(f"scaling_37[{name}]: c={s['c']:.5g} R2={s['r2_R_over_Rlam']:+.4f} cross_eta_R2={s['cross_eta_r2_pred_1e4']:+.4f}")
+        print(f"scaling_37[{name}]: c={s['c']:.5g} R2={s['r2_R_over_Rlam']:+.4f} cross_eta_R2={s['cross_eta_r2_pred_1e4']:+.4f} loo_drop_kf3_1e2_xeta_R2={s['cross_eta_r2_drop_kf3_1e2']:+.4f}")
     print(f"tamper_tests={len(tampers)}/{len(tampers)} REJECTED")
     for line in tampers:
         print(f"  {line}")
