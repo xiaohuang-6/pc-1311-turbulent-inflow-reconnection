@@ -1,0 +1,28 @@
+PC-1311 VERIFICATION: PASS
+shards=16 cases_total=396 complete=394 timeout_excluded=2
+max_F_identity_err=1.000e-06 max_frac_err=5.098e-06 max_Rwin_relerr=6.709e-06 max_Rpeak_relerr=1.089e-02 max_etaJ_summary_diff=4.880e-05
+laminar_eta_3e-4: R_win=0.006823 R_peak=0.009949 trap_err=-8.279e-06
+laminar_eta_1e-4: R_win=0.003905 R_peak=0.004385 trap_err=-1.998e-07
+laminar_sweet_parker_ratio=1.74706 (sqrt(3)=1.73205)
+max_abs_trap_err_outside_kf3_eps0p1=0.0330
+kf3_eps0p1_diagnostics: trap_err_med=+0.1502 trap_err_abs_max=0.3314 nPos_dF_med=53.0
+welch_t_kf3_eps0p03_vs_0p10: R_win=+1.87 R_ej=-0.39
+welch_t_matched_MA_kf3_vs_kf24=6.14 welch_t_matched_eps_1e-2_kf3_vs_kf24=6.44
+alpha_eps_1e-2[kf= 3]: R3/R1=1.1205 alpha=0.104+/-0.071
+alpha_eps_1e-2[kf= 6]: R3/R1=1.3450 alpha=0.270+/-0.066
+alpha_eps_1e-2[kf=12]: R3/R1=1.6493 alpha=0.455+/-0.037
+alpha_eps_1e-2[kf=24]: R3/R1=1.7361 alpha=0.502+/-0.007
+scaling_37[eps/eta]: c=0.0018159 R2=-0.0015 cross_eta_R2=-0.2052
+scaling_37[MA^2/eta]: c=0.00041478 R2=+0.5184 cross_eta_R2=+0.4112
+scaling_37[MA^2/(kf^0.5*eta)]: c=0.0010002 R2=+0.6976 cross_eta_R2=+0.6199
+scaling_37[MA^2/(kf*eta)]: c=0.0020079 R2=+0.7768 cross_eta_R2=+0.7102
+scaling_37[MA^2/(kf^1.5*eta)]: c=0.0036935 R2=+0.7927 cross_eta_R2=+0.7314
+scaling_37[MA^2/(kf^2*eta)]: c=0.0065315 R2=+0.7786 cross_eta_R2=+0.7234
+tamper_tests=7/7 REJECTED
+  PASS T1_flux_identity_and_hash
+  PASS T2_Rwin_recompute_mismatch
+  PASS T3_laminar_flux_balance_etaJ
+  PASS T4_laminar_sweet_parker_ratio
+  PASS T5_series_length_mismatch
+  PASS T6_summary_alpha_mismatch
+  PASS T7_solve_source_sha256_mismatch

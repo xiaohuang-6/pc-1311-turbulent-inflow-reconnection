@@ -1,0 +1,13 @@
+# PC-1311 — Partial Computational Result
+
+Machine-verified partial result for Physics Commons **`PC-1311`** (*How does turbulence in the inflow change the global reconnection rate?*):
+
+- **394 complete 2D incompressible visco-resistive MHD simulations** (`Pm = 1`, pseudo-spectral 2/3-dealiased, SSP-RK3, doubly periodic double Harris sheet, `16` shards; `2` additional `timeout` runs at `kf=3, eps=0.1` archived and excluded from statistics), spanning two Lundquist regimes (`N=1024, eta=3e-4, S_pi=1.05e4` and `N=2048, eta=1e-4, S_pi=3.14e4`), four inflow-forcing wavenumbers (`kf = 3, 6, 12, 24`), seven forcing powers (`eps in [1e-4, 1e-1]`), and laminar controls (`eps = 0`).
+- **Laminar controls reproduce Sweet–Parker scaling** (`R_lam(3e-4) = 0.006823`, `R_lam(1e-4) = 0.003905`, ratio `1.747` vs `sqrt(3) = 1.732`, resistive flux-balance error `< 1e-5`).
+- **Injection scale `kf` controls enhancement beyond both forcing power `eps` and upstream Alfvén Mach number `M_A,up`:**
+  - At matched `eps = 1e-2`, effective resistivity scaling `R_win ~ eta^alpha` drops from `alpha = 0.104 ± 0.071` (`kf = 3`, `1.99x` laminar at `eta = 1e-4`) and `0.270 ± 0.066` (`kf = 6`) to Sweet–Parker `0.455 ± 0.037` (`kf = 12`) and `0.502 ± 0.007` (`kf = 24`).
+  - At matched `M_A,up ~ 0.52` (`eta = 3e-4`), `kf = 3, eps = 1e-2` yields `R_win = 0.00873 ± 0.00029` (`n = 14`, `1.28x` laminar) whereas `kf = 24, eps = 1e-1` yields `0.00687 ± 0.00006` (`n = 17`, `1.01x` laminar; Welch `t = 6.14`).
+  - A 1-parameter eddy-diffusivity ansatz `R/R_lam = sqrt(1 + c * M_A,up^2 / (kf^p * eta))` explains `R^2 = 0.777` (`p = 1`) to `0.793` (`p = 1.5`) of variance across `37` forced group means (cross-`eta` out-of-sample `R^2 = 0.710`–`0.731`), whereas power-only `eps/eta` fails (`R^2 = -0.001`, cross-`eta` `R^2 = -0.205`).
+- **Honest scope limits:** 2D incompressible resistive MHD (`Pm = 1`, no guide field, no Hall/kinetic physics), finite `t_end = 60` (`R(t)` still rising in laminar controls), only two resistivities spanning a factor of `3`, small sample sizes (`n = 1–2`) at `N = 2048, eta = 1e-4`, statistical degeneracy between `p = 1` and `p = 1.5` in `M_A^2/(kf^p * eta)`, strong-forcing saturation/rebound artifacts at `kf = 3, eps = 0.1`, and unfiltered `nX1/nX2` local-minimum diagnostics in `solve.cpp`.
+- See [`proof.md`](proof.md) for the full 40-group observable table, differential code audit, literature comparison, and caveats.
+- Reproduce with `PYTHONDONTWRITEBYTECODE=1 bash verify.sh` (pure Python 3 stdlib, `check_output.txt` SHA-256 `6f481c6fafd6140f26276eea3d3c371ce8d0c2576223743042515d369f195db8`, byte-identical across 2 consecutive runs, `7/7` fail-closed tamper tests rejected).

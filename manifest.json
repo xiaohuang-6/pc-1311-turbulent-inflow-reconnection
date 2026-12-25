@@ -1,0 +1,134 @@
+{
+  "problem": "PC-1311",
+  "repo": "xiaohuang-6/pc-1311-turbulent-inflow-reconnection",
+  "claim_type": "partial_result",
+  "verify_cmd": "PYTHONDONTWRITEBYTECODE=1 bash verify.sh",
+  "check_output_sha256": "6f481c6fafd6140f26276eea3d3c371ce8d0c2576223743042515d369f195db8",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 2714,
+      "sha256": "98625de121d3dd17598708775d13531b74ba5065337df247457b14a1541fc096"
+    },
+    {
+      "path": "check_output.txt",
+      "bytes": 1593,
+      "sha256": "6f481c6fafd6140f26276eea3d3c371ce8d0c2576223743042515d369f195db8"
+    },
+    {
+      "path": "log.md",
+      "bytes": 2750,
+      "sha256": "f59c1c45aa5343f06928d3da24c687dc1d090cfbaec5e62cb913c64eb00740ed"
+    },
+    {
+      "path": "proof.md",
+      "bytes": 21278,
+      "sha256": "e1e28a39715a1d60d771acf1584bc65614377400c2989fbdadf677082f7175b4"
+    },
+    {
+      "path": "summary.json",
+      "bytes": 27335,
+      "sha256": "54082fe7bea49716dca934abb1932c03a0cfa5442911898f7de77a1c9cc6ddfe"
+    },
+    {
+      "path": "verify.py",
+      "bytes": 27666,
+      "sha256": "cc69d19d815cc0d63fdb39115aa56db00b893efcd222f0c66407a2dc5862b76a"
+    },
+    {
+      "path": "verify.sh",
+      "bytes": 82,
+      "sha256": "48046c6d4112529f5feb83b7e4971189e7aacedc28757517161a76c5a0bb9649"
+    },
+    {
+      "path": "data/manifest.json",
+      "bytes": 9386,
+      "sha256": "a1383d141c1c7100c737179752d77d34f0704c97ff5e69f8fb9aaf120ecdb6bb"
+    },
+    {
+      "path": "data/results_00.json.gz",
+      "bytes": 1309825,
+      "sha256": "23ccb298235000e1dc5bd7260260629e3d6c28fb17063f25d150bb6796989158"
+    },
+    {
+      "path": "data/results_01.json.gz",
+      "bytes": 1238791,
+      "sha256": "2eaa2b1eafebedf1097a97f4e56fd9d9a623bfabf7f1886982333297f97b0876"
+    },
+    {
+      "path": "data/results_02.json.gz",
+      "bytes": 852655,
+      "sha256": "4d62f5e628b2df880a38e3d4bcfe46815e56592517820629c0cf41ef4b902a67"
+    },
+    {
+      "path": "data/results_03.json.gz",
+      "bytes": 720128,
+      "sha256": "a4e57b10d12e41fdb6c52663e9ece64b8e0d3795af95abcf982e8eeeb89b18ae"
+    },
+    {
+      "path": "data/results_04.json.gz",
+      "bytes": 1083989,
+      "sha256": "5a86941153319a4f68fa13d51749938749a9409348a4e46b02c56c151c27d43d"
+    },
+    {
+      "path": "data/results_05.json.gz",
+      "bytes": 1374756,
+      "sha256": "d4b07e2ef0642892a815ab64ebd355f252eb395b4749e1d398c37a300c8456d1"
+    },
+    {
+      "path": "data/results_06.json.gz",
+      "bytes": 1762613,
+      "sha256": "8415a5d0d59806441cec90ae6f15f4819a204f882c65e04112c601c15287d913"
+    },
+    {
+      "path": "data/results_07.json.gz",
+      "bytes": 1631128,
+      "sha256": "63cdfcaa0522f8cbc34313e97cc609b6ad9d5298d74bccee62706e2df882534f"
+    },
+    {
+      "path": "data/results_08.json.gz",
+      "bytes": 78683,
+      "sha256": "9fd9fdfd8cc2c345e686457bed425c3adbcf31865488ab56aa8899714034ab5a"
+    },
+    {
+      "path": "data/results_09.json.gz",
+      "bytes": 79409,
+      "sha256": "9cba081c8e1cadcb69b860aa0ca944d9e21ad968c62d1bb2c92ef0b909fe1fe1"
+    },
+    {
+      "path": "data/results_10.json.gz",
+      "bytes": 52337,
+      "sha256": "941630f9d93980932c23c69dfbef0ce63523a6690b4473185aa5f43ec5a098ad"
+    },
+    {
+      "path": "data/results_11.json.gz",
+      "bytes": 51853,
+      "sha256": "78cd28f2c296787faf810928bc454aaefc51cea4e678a21e735ea5602c119e1c"
+    },
+    {
+      "path": "data/results_12.json.gz",
+      "bytes": 51809,
+      "sha256": "f91157da0d55206e637f7a24dedd913a934181e6710a3ffc562159bea4374098"
+    },
+    {
+      "path": "data/results_13.json.gz",
+      "bytes": 51638,
+      "sha256": "c21f00f6c2074306aa98029b6fe0793f828d44e6be34b4a25dda55cdd02028fd"
+    },
+    {
+      "path": "data/results_14.json.gz",
+      "bytes": 76606,
+      "sha256": "0aa25c82df638e975f4bde1bb3ad0f486756889b454e22bd51566adaf57bd4d4"
+    },
+    {
+      "path": "data/results_15.json.gz",
+      "bytes": 76589,
+      "sha256": "aeda1d17f947ea5bc5354fc115b6db6924a19fdebf1d23f11d154d50112e2ec7"
+    },
+    {
+      "path": "data/solve.cpp.gz",
+      "bytes": 6307,
+      "sha256": "74e7d165b71dbdb6c332ab30ead29581b437fae2449857e19642e2a6ec6fb145"
+    }
+  ]
+}

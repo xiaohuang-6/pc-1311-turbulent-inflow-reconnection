@@ -1,0 +1,13 @@
+# Verification Log — PC-1311
+
+1. **Duplicate-issue check:** Confirmed via GitHub API that no prior submission for `PC-1311` exists from `xiaohuang-6`.
+2. **Problem statement & source check:** Retrieved exact `PC-1311` entry from `OpenRSI-Foundation/physics-commons` (`problems/index.json`): *"How does turbulence in the inflow change the global reconnection rate?"* (status: `partially_resolved`, no checker program, listed sources `arXiv:1708.03449`, `arXiv:2408.00894`, `arXiv:2202.09004`, `arXiv:2407.20787`).
+3. **Line-by-line `solve.cpp` audit:**
+   - Verified vorticity/vector-potential/current signs, Poisson inversions, 2/3 dealiasing, SSP-RK3 update, periodic double Harris sheet `Bx(y)`, `F = psi_X1 - psi_X2`, and stochastic forcing normalization (`G` weights `kx = 0, Nx/2` by `1` and others by `2`).
+   - Verified Hermitian symmetry on `kx = 0` plane (`0.000e+00` drift post-force and post-rhs), Parseval identity (`diff = 1.887e-15`), stochastic power injection (`target = 0.05000`, `measured = 0.05123`, `ratio = 1.0246` over 1000 draws), and resistive/viscous energy budget (`eps = 0, N = 128, t = 2`: `relerr = -2.722e-06`).
+   - Verified time-step convergence (`N = 128, eta = 3e-4, t = 35`: `cfl=0.30, dtmax=0.02 -> R_win=0.0055827`; `cfl=0.15, dtmax=0.01 -> 0.0055816`; `cfl=0.10, dtmax=0.005 -> 0.0055808`).
+   - Verified spatial resolution agreement (`N = 256, eta = 3e-4, t = 35: F(35) = 2.762595, t05 = 25.40` vs `N = 1024: F(35) = 2.7629, t05 = 25.401`).
+   - Verified strong-forcing search-window check (`N = 128, kf = 3, eps = 0.1, t <= 60`): `n_clip = 0/600` (`max_dy_rad = 0.687 < 1.2`), `n_j_flip = 118/600`, `n_pos_dF = 95`, `max|grad psi|@X = 0.9702`.
+   - Documented one minor code-vs-comment discrepancy (`solve.cpp` lines 166–167 omit the prominence threshold mentioned in the comment for `nX1/nX2`; excluded from claims) and one strong-forcing diagnostic limitation (`kf = 3, eps = 0.1` has `trap_err` median `+0.1502`, max `0.3314`, `nPos_dF` median `53.0`).
+4. **Shard completeness audit:** Inspected all 16 shards (`results_00.json.gz`–`results_15.json.gz`): `396` total cases (`394` `complete` with `t_end >= 59.9`, `2` `timeout` segregated and excluded from statistics: `task 0, seed 610, t_end = 41.5` and `task 7, seed 700810, t_end = 59.1`), zero `NaN`/`Inf`, zero duplicate seeds, zero `R_peak` at `t < 1.0`.
+5. **Deterministic packaging & verification:** Compressed all 16 raw shards and `solve.cpp` with `gzip` level 9 (`mtime = 0`), generated `data/manifest.json` and `summary.json`, and ran `PYTHONDONTWRITEBYTECODE=1 bash verify.sh` twice: byte-identical `check_output.txt` (`SHA-256: 6f481c6fafd6140f26276eea3d3c371ce8d0c2576223743042515d369f195db8`), `7/7` fail-closed tamper tests rejected.
